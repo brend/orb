@@ -8,6 +8,8 @@ type Instances<T extends readonly Constructor[]> = {
 };
 
 export class World {
+  static readonly BREAK = Symbol("World.BREAK");
+
   private readonly entities = new EntityManager();
   private readonly pools = new Map<Function, ComponentPool<any>>();
   private isIterating = false;
@@ -99,7 +101,7 @@ export class World {
 
   each<const T extends readonly [Constructor, ...Constructor[]]>(
     types: T,
-    callback: (entity: Entity, ...components: Instances<T>) => void,
+    callback: (entity: Entity, ...components: Instances<T>) => unknown,
     options?: { without?: readonly Constructor[] },
   ): void {
     this.throwIfIterating();
@@ -134,7 +136,8 @@ export class World {
         if (components.some((component) => component === undefined)) continue;
 
         // The pools follow the same order as the constructor tuple.
-        callback(entity, ...(components as Instances<T>));
+        const result = callback(entity, ...(components as Instances<T>));
+        if (result === World.BREAK) break;
       }
     } finally {
       this.isIterating = false;
