@@ -38,7 +38,9 @@ export class Engine {
     const container = document.getElementById("container");
     if (!container) throw Error("Could not find HTML element 'container'");
     container.style.setProperty("--scene-aspect", String(width / height));
-    (document.getElementById("playfield") ?? container).appendChild(this.viewport);
+    (document.getElementById("playfield") ?? container).appendChild(
+      this.viewport,
+    );
 
     this.viewport.addEventListener("click", this.handleClick);
   }
@@ -61,9 +63,7 @@ export class Engine {
     this.frameId = requestAnimationFrame(this.frame);
 
     const seconds =
-      this.previousTime === null
-        ? 0
-        : (timestamp - this.previousTime) / 1000;
+      this.previousTime === null ? 0 : (timestamp - this.previousTime) / 1000;
 
     this.previousTime = timestamp;
 
@@ -106,12 +106,22 @@ export class Engine {
     ctx.fillStyle = "#172036";
     ctx.fillRect(0, 0, this.constants.width, this.constants.height);
 
-    this.scene.render(ctx);
+    this.renderScene();
 
     if (this.constants.showFps) {
       ctx.font = "6px monospace";
       ctx.fillStyle = "#facc15";
       ctx.fillText(`${this.fps} FPS`, this.constants.width - 32, 10);
+    }
+  }
+
+  private renderScene(): void {
+    const ctx = this.context;
+    ctx.save();
+    try {
+      this.scene.render(ctx);
+    } finally {
+      ctx.restore();
     }
   }
 }
