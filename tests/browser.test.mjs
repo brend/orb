@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { Engine, VoicePlayer } from '../dist/index.js';
+import { Engine, Sprite, VoicePlayer } from '../dist/index.js';
 import { loadImage } from '../dist/utils/utils.assets.js';
 
 function stubGlobal(t, name, value) {
@@ -42,6 +42,31 @@ for (const [reason, fps, dt] of [
     assert.equal(result.status, 0, result.stderr);
   });
 }
+
+test('Sprite renders at coordinates passed as numbers or a position object', async (t) => {
+  stubGlobal(t, 'Image', class {
+    width = 32;
+    height = 24;
+
+    set src(_url) {
+      this.onload();
+    }
+  });
+
+  const url = '/sprite-render.png';
+  const sprite = new Sprite(url, 2);
+  const image = await loadImage(url);
+  const draws = [];
+  const context = { drawImage: (...args) => draws.push(args) };
+
+  sprite.render(context, 0, -5);
+  sprite.render(context, { x: 12, y: 0 });
+
+  assert.deepEqual(draws, [
+    [image, 0, 0, 16, 24, 0, -5, 16, 24],
+    [image, 0, 0, 16, 24, 12, 0, 16, 24],
+  ]);
+});
 
 test('a failed image load can be retried and the successful image is reused', async (t) => {
   const requests = [];

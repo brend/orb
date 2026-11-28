@@ -44,13 +44,32 @@ export class Sprite {
     return this.image!.height;
   }
 
-  render(context: CanvasRenderingContext2D, x: number, y: number) {
+  render(
+    context: CanvasRenderingContext2D,
+    position: { x: number; y: number },
+  ): void;
+  render(context: CanvasRenderingContext2D, x: number, y: number): void;
+  render(
+    context: CanvasRenderingContext2D,
+    xOrPosition: number | { x: number; y: number },
+    y?: number,
+  ): void {
     if (!context) throw new Error("argument 'context' is required");
     if (!this.ready) return;
     const frameWidth = this.width;
     const frameHeight = this.image!.height;
     const frameX = this.frame * frameWidth;
     const frameY = 0;
+
+    let x: number;
+
+    if (typeof xOrPosition === "number") {
+      x = xOrPosition;
+    } else {
+      x = xOrPosition.x;
+      y = xOrPosition.y;
+    }
+
     context.drawImage(
       this.image!,
       // source rectangle
@@ -60,7 +79,7 @@ export class Sprite {
       frameHeight,
       // destination rectangle
       x,
-      y,
+      y!,
       frameWidth,
       frameHeight,
     );
