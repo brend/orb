@@ -5,7 +5,10 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
     const promise = new Promise<HTMLImageElement>((resolve, reject) => {
       const image = new Image();
       image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error(`Failed to load image ${src}`));
+      image.onerror = () => {
+        reject(new Error(`Failed to load image ${src}`));
+        images.delete(src);
+      };
       image.src = src;
       return image;
     });
