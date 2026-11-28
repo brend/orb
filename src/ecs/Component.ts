@@ -37,7 +37,11 @@ export class ComponentPool<T> {
       this.sparse[lastEntity.slot] = i;
     }
 
-    this.sparse[e.slot] = undefined;
+    if (this.components.length === 0) {
+      this.sparse.length = 0;
+    } else {
+      this.sparse[e.slot] = undefined;
+    }
   }
 
   get(e: Entity): T | undefined {

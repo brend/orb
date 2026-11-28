@@ -41,13 +41,13 @@ test('recycled IDs start empty and can be added, queried, and destroyed again', 
   }
 });
 
-test('double destruction cannot allocate the same live ID twice', () => {
+test('double destruction cannot allocate the same slot to two live entities', () => {
   const world = new World();
   const id = world.create();
   world.destroy(id);
   world.destroy(id);
   const ids = Array.from({ length: 10 }, () => world.create());
-  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(new Set(ids.map(id => id.slot)).size, ids.length);
 });
 
 test('isAlive rejects a foreign handle whose slot exists locally', () => {
@@ -119,17 +119,17 @@ test('adding to a stale handle does not disturb the recycled entity', () => {
   assert.deepEqual(matching(world), [[fresh, position, position]]);
 });
 
-test('add rechecks liveness after a component constructor getter recycles the slot', () => {
+test('add rechecks liveness after a prototype lookup recycles the slot', () => {
   const world = new World();
   const stale = world.create();
   let fresh;
-  const component = {
-    get constructor() {
+  const component = new Proxy(new Position(), {
+    getPrototypeOf(target) {
       world.destroy(stale);
       fresh = world.create();
-      return Position;
+      return Reflect.getPrototypeOf(target);
     },
-  };
+  });
 
   assert.throws(() => world.add(stale, component), /not alive/);
   assert.equal(fresh?.slot, stale.slot);
@@ -171,12 +171,56 @@ test('duplicate additions replace the component without duplicating query rows',
   assert.deepEqual(matching(world), [[id, replacement, replacement]]);
 });
 
+test('a shadowed constructor leaves the component indexed by its class', () => {
+  const world = new World();
+  const health = new Health();
+  const position = Object.assign(new Position(), { constructor: Health });
+  const id = world.create(health, position);
+
+  assert.equal(world.get(id, Health), health);
+  assert.equal(world.get(id, Position), position);
+  assert.deepEqual(matching(world, Position, Health), [[id, position, health]]);
+
+  world.remove(id, health);
+  assert.equal(world.has(id, position), true);
+  world.remove(id, position);
+  assert.equal(world.has(id, Position), false);
+});
+
+test('creation rolls back when a component has no prototype constructor', () => {
+  const world = new World();
+
+  assert.throws(() => world.create(new Position(), Object.create(null)), TypeError);
+  assert.deepEqual(matching(world), []);
+
+  const position = new Position();
+  const id = world.create(position);
+  assert.equal(id.slot, 0);
+  assert.deepEqual(matching(world), [[id, position, position]]);
+});
+
 test('get returns undefined for missing components in empty and populated pools', () => {
   const world = new World();
   const id = world.create();
   assert.equal(world.get(id, Position), undefined);
   world.add(world.create(), new Position());
   assert.equal(world.get(id, Position), undefined);
+});
+
+test('getting a component whose type has never been added leaves the pool registry empty', () => {
+  const world = new World();
+  const id = world.create();
+
+  assert.equal(world.get(id, Position), undefined);
+  assert.equal(world.pools.size, 0);
+});
+
+test('removing a component whose type has never been added leaves the pool registry empty', () => {
+  const world = new World();
+  const id = world.create();
+
+  world.remove(id, new Position());
+  assert.equal(world.pools.size, 0);
 });
 
 test('has checks for a component by constructor or instance', () => {
@@ -297,6 +341,37 @@ test('missing and empty required pools both release the iteration guard', () => 
   assert.deepEqual(matching(world, Position, Health), [[id, position, health]]);
 });
 
+test('each stops after a synchronous callback returns World.BREAK', () => {
+  const world = new World();
+  world.create(new Position());
+  world.create(new Position());
+  let visits = 0;
+
+  world.each([Position], () => {
+    visits++;
+    return World.BREAK;
+  });
+
+  assert.equal(visits, 1);
+});
+
+test('each rejects promise-returning callbacks and releases the iteration guard', () => {
+  const world = new World();
+  world.create(new Position());
+  world.create(new Position());
+
+  assert.throws(() => {
+    world.each([Position], async () => World.BREAK);
+  }, { name: 'TypeError', message: /synchronous/ });
+  assert.throws(() => {
+    world.each([Position], () => Promise.reject(new Error('callback rejection')));
+  }, { name: 'TypeError', message: /synchronous/ });
+
+  const visited = [];
+  world.each([Position], id => visited.push(id));
+  assert.equal(visited.length, 2);
+});
+
 function makePool(count) {
   const manager = new EntityManager();
   const pool = new ComponentPool();
@@ -325,6 +400,15 @@ test('single-entity churn releases component slots and object references', () =>
     assert.equal(pool.components.length, 0);
     assert.equal(pool.entities.length, 0);
   }
+});
+
+test('removing every component clears the sparse index', () => {
+  const { pool, handles } = makePool(4096);
+  for (const handle of handles) pool.add(handle, new Position());
+  for (const handle of handles) pool.remove(handle);
+
+  assert.equal(pool.components.length, 0);
+  assert.equal(pool.sparse.length, 0);
 });
 
 test('adding to an existing handle replaces in place without growing storage', () => {

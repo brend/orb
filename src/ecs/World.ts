@@ -7,6 +7,15 @@ type Instances<T extends readonly Constructor[]> = {
   [K in keyof T]: InstanceType<T[K]>;
 };
 
+type SynchronousResult<T> = T extends PromiseLike<unknown> ? never : T;
+
+function getComponentType<T extends object>(component: T): ComponentConstructor<T> {
+  const type: unknown = Object.getPrototypeOf(component)?.constructor;
+  if (typeof type !== "function")
+    throw new TypeError("component must have a constructor on its prototype");
+  return type as ComponentConstructor<T>;
+}
+
 export class World {
   static readonly BREAK = Symbol("World.BREAK");
 
@@ -44,7 +53,7 @@ export class World {
     }
   }
 
-  private getPool<T>(type: ComponentConstructor<T>): ComponentPool<T> {
+  private getOrCreatePool<T>(type: ComponentConstructor<T>): ComponentPool<T> {
     let pool = this.pools.get(type);
 
     if (!pool) {
@@ -61,17 +70,17 @@ export class World {
     if (!this.entities.isAlive(e))
       throw new Error("attempted to add an entity that is not alive");
 
-    const type = component.constructor as ComponentConstructor<T>;
-    // A constructor getter can destroy the entity before add resumes.
+    const type = getComponentType(component);
+    // Prototype lookup can run user code before add resumes.
     if (!this.entities.isAlive(e))
       throw new Error("attempted to add an entity that is not alive");
 
-    this.getPool(type).add(e, component);
+    this.getOrCreatePool(type).add(e, component);
   }
 
   get<T>(e: Entity, type: ComponentConstructor<T>): T | undefined {
     if (!this.entities.isAlive(e)) return undefined;
-    return this.getPool(type).get(e);
+    return this.pools.get(type)?.get(e);
   }
 
   has(e: Entity, type: Constructor): boolean;
@@ -82,7 +91,7 @@ export class World {
     const type =
       typeof componentOrType === "function"
         ? componentOrType
-        : componentOrType.constructor;
+        : getComponentType(componentOrType);
     return this.pools.get(type)?.has(e) ?? false;
   }
 
@@ -90,8 +99,10 @@ export class World {
     this.throwIfIterating();
     if (!this.entities.isAlive(e))
       throw new Error("attempted to modify a dead entity");
-    const type = component.constructor as ComponentConstructor<T>;
-    this.getPool(type).remove(e);
+    const type = getComponentType(component);
+    if (!this.entities.isAlive(e))
+      throw new Error("attempted to modify a dead entity");
+    this.pools.get(type)?.remove(e);
   }
 
   private throwIfIterating(): void {
@@ -99,9 +110,13 @@ export class World {
       throw new Error("cannot use this method while iteration is in progress");
   }
 
-  each<const T extends readonly [Constructor, ...Constructor[]]>(
+  /** Runs the callback synchronously for each match. Return World.BREAK to stop. */
+  each<const T extends readonly [Constructor, ...Constructor[]], Result = unknown>(
     types: T,
-    callback: (entity: Entity, ...components: Instances<T>) => unknown,
+    callback: (
+      entity: Entity,
+      ...components: Instances<T>
+    ) => Result & SynchronousResult<Result>,
     options?: { without?: readonly Constructor[] },
   ): void {
     this.throwIfIterating();
@@ -138,6 +153,13 @@ export class World {
         // The pools follow the same order as the constructor tuple.
         const result = callback(entity, ...(components as Instances<T>));
         if (result === World.BREAK) break;
+
+        const thenable = result as { then?: unknown } | null | undefined;
+        if (typeof thenable?.then === "function") {
+          // Report the invalid result even if the promise has already rejected.
+          void Promise.resolve(result).catch(() => {});
+          throw new TypeError("World.each callbacks must be synchronous");
+        }
       }
     } finally {
       this.isIterating = false;

@@ -43,3 +43,14 @@ world.each(movement, (id, position, velocity) => {
 
 // @ts-expect-error The callback receives only the required components.
 world.each(movement, (id, position, velocity, health) => {}, options);
+
+const positions: Position[] = [];
+world.each([Position], (id, position) => positions.push(position));
+world.each([Position], () => World.BREAK);
+
+// @ts-expect-error Iteration callbacks run synchronously.
+world.each([Position], async () => World.BREAK);
+// @ts-expect-error Promise results are forbidden even in a synchronous function.
+world.each([Position], () => Promise.resolve());
+// @ts-expect-error Iteration callbacks may not return a promise on any branch.
+world.each([Position], (id, position) => position.x ? World.BREAK : Promise.resolve());
