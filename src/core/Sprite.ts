@@ -1,33 +1,26 @@
 import { loadImage } from "../utils/utils.assets.js";
 
 export class Sprite {
-  frameCount: number;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  // Velocity in logical pixels per second.
-  vx: number;
-  vy: number;
+  readonly frameCount: number;
   ready: boolean;
-  frame: number;
-  frameTime: number;
-  frameDuration: number;
-  image: HTMLImageElement | null;
+  private frame: number;
+  private frameTime: number;
+  private readonly frameDuration: number;
+  private image: HTMLImageElement | null;
 
-  constructor(spritesheet: string, frameCount: number = 1) {
-    if (frameCount < 1) throw new Error("frame count must be positive");
+  constructor(
+    spritesheet: string,
+    frameCount: number = 1,
+    animationFps: number = 7,
+  ) {
+    if (!Number.isSafeInteger(frameCount) || frameCount < 1)
+      throw new Error("frame count must be a positive integer");
+    if (!Number.isSafeInteger(animationFps) || animationFps < 1)
+      throw new Error("animation fps must be a positive integer");
 
     this.frameCount = frameCount;
-    this.x = 0;
-    this.y = 0;
-    this.w = 16;
-    this.h = 16;
-    this.vx = 0;
-    this.vy = 0;
     this.frame = 0;
     this.frameTime = 0;
-    const animationFps = 7;
     this.frameDuration = 1.0 / animationFps;
 
     this.image = null;
@@ -43,7 +36,7 @@ export class Sprite {
 
   get width(): number {
     if (!this.ready) return NaN;
-    return this.image!.width;
+    return this.image!.width / this.frameCount;
   }
 
   get height(): number {
@@ -51,10 +44,10 @@ export class Sprite {
     return this.image!.height;
   }
 
-  render(context: CanvasRenderingContext2D) {
+  render(context: CanvasRenderingContext2D, x: number, y: number) {
     if (!context) throw new Error("argument 'context' is required");
     if (!this.ready) return;
-    const frameWidth = this.image!.width / this.frameCount;
+    const frameWidth = this.width;
     const frameHeight = this.image!.height;
     const frameX = this.frame * frameWidth;
     const frameY = 0;
@@ -66,36 +59,21 @@ export class Sprite {
       frameWidth,
       frameHeight,
       // destination rectangle
-      this.x,
-      this.y,
+      x,
+      y,
       frameWidth,
       frameHeight,
     );
   }
 
   update(dt: number) {
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
+    if (this.frameCount < 1 || !Number.isFinite(dt)) return;
+
     this.frameTime += dt;
 
     while (this.frameTime >= this.frameDuration) {
       this.frameTime -= this.frameDuration;
       this.frame = (this.frame + 1) % this.frameCount;
     }
-  }
-
-  intersectsWith(other: Sprite) {
-    return !(
-      other.x > this.x + this.w ||
-      other.x + other.w < this.x ||
-      other.y > this.y + this.h ||
-      other.y + other.h < this.y
-    );
-  }
-
-  contains(x: number, y: number): boolean {
-    return (
-      x >= this.x && x < this.x + this.w && y >= this.y && y < this.y + this.h
-    );
   }
 }
