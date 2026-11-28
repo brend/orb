@@ -1,6 +1,6 @@
 {
   "name": "@waldrumpus/orb",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Reusable utilities for TypeScript games",
   "type": "module",
   "main": "./dist/index.js",
@@ -17,8 +17,8 @@
   "scripts": {
     "test": "npm run build && tsc -p tests/tsconfig.json && node --test tests/*.test.mjs",
     "build": "tsc",
-    "prepack": "npm run build",
-    "start": "tsx src/main.ts"
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "prepack": "npm run clean && npm run build"
   },
   "devDependencies": {
     "tsx": "^4.23.15",
