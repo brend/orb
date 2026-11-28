@@ -10,6 +10,7 @@ export class VoicePlayer {
   onStateChange: () => void;
   output: GainNode | null;
   buffers: Map<string, Promise<AudioBuffer>>;
+  private enableGeneration = 0;
 
   constructor(clips: Record<string, string>, volume: number = 0.6) {
     this.clips = clips;
@@ -29,6 +30,7 @@ export class VoicePlayer {
 
   // Call directly inside the click handler, before awaiting any other work.
   async enable() {
+    const generation = this.enableGeneration;
     if (!this.context) {
       this.context = new AudioContext();
       this.output = this.context.createGain();
@@ -37,6 +39,7 @@ export class VoicePlayer {
       this.context.onstatechange = () => this.onStateChange();
     }
     await this.context.resume();
+    if (generation !== this.enableGeneration) return false;
     this.enabled = this.context.state === "running";
     this.onStateChange();
     return this.ready;
@@ -52,6 +55,7 @@ export class VoicePlayer {
   }
 
   disable() {
+    this.enableGeneration += 1;
     this.enabled = false;
     this.stop();
     this.onStateChange();
