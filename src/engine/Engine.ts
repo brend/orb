@@ -32,6 +32,7 @@ export class Engine {
     this.viewport = generateCanvas(width, height, zoom);
     this.viewport.id = "gameViewport";
     this.viewport.setAttribute("aria-label", title);
+    this.viewport.tabIndex = 0;
     const context = this.viewport.getContext("2d");
     if (!context) throw Error("Could not create rendering context");
     this.context = context;
@@ -43,10 +44,14 @@ export class Engine {
     );
 
     this.viewport.addEventListener("click", this.handleClick);
+    this.viewport.addEventListener("keydown", this.handleKeyDown);
+    this.viewport.addEventListener("keyup", this.handleKeyUp);
   }
 
   private handleClick = (event: MouseEvent) => {
     if (!this.isRunning) return;
+
+    this.viewport.focus();
 
     const rect = this.viewport.getBoundingClientRect();
 
@@ -57,6 +62,14 @@ export class Engine {
       ((event.clientY - rect.top) * this.constants.height) / rect.height;
 
     this.scene.onPointerDown?.(x, y);
+  };
+
+  private handleKeyDown = (event: KeyboardEvent) => {
+    this.scene.onKeyDown?.(event);
+  };
+
+  private handleKeyUp = (event: KeyboardEvent) => {
+    this.scene.onKeyUp?.(event);
   };
 
   private frame = (timestamp: number) => {
