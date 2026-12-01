@@ -1,5 +1,5 @@
 import { generateCanvas } from "../utils/utils.canvas.js";
-import { Scene } from "./Scene.js";
+import type { KeyboardState, Scene } from "./Scene.js";
 
 export class Engine {
   constants: { width: number; height: number; showFps: boolean; zoom: number };
@@ -12,6 +12,13 @@ export class Engine {
   context: CanvasRenderingContext2D;
   scene: Scene;
   isRunning = false;
+  private readonly heldKeys = new Set<string>();
+  private pendingKeyPresses = new Set<string>();
+  private frameKeyPresses = new Set<string>();
+  private readonly keyboard: KeyboardState = {
+    isDown: (code) => this.heldKeys.has(code),
+    wasPressed: (code) => this.frameKeyPresses.has(code),
+  };
 
   constructor(
     width: number,
@@ -44,8 +51,6 @@ export class Engine {
     );
 
     this.viewport.addEventListener("click", this.handleClick);
-    this.viewport.addEventListener("keydown", this.handleKeyDown);
-    this.viewport.addEventListener("keyup", this.handleKeyUp);
   }
 
   private handleClick = (event: MouseEvent) => {
@@ -65,11 +70,26 @@ export class Engine {
   };
 
   private handleKeyDown = (event: KeyboardEvent) => {
+    if (!this.isRunning) return;
+
+    if (!event.repeat && !this.heldKeys.has(event.code)) {
+      this.heldKeys.add(event.code);
+      this.pendingKeyPresses.add(event.code);
+    }
     this.scene.onKeyDown?.(event);
   };
 
   private handleKeyUp = (event: KeyboardEvent) => {
+    if (!this.isRunning) return;
+
+    this.heldKeys.delete(event.code);
     this.scene.onKeyUp?.(event);
+  };
+
+  private clearKeyboard = () => {
+    this.heldKeys.clear();
+    this.pendingKeyPresses.clear();
+    this.frameKeyPresses.clear();
   };
 
   private frame = (timestamp: number) => {
@@ -91,7 +111,12 @@ export class Engine {
       }
     }
 
-    this.scene.update(Math.min(seconds, 0.05));
+    const previousKeyPresses = this.frameKeyPresses;
+    this.frameKeyPresses = this.pendingKeyPresses;
+    this.pendingKeyPresses = previousKeyPresses;
+    this.pendingKeyPresses.clear();
+
+    this.scene.update(Math.min(seconds, 0.05), this.keyboard);
     this.render();
   };
 
@@ -103,6 +128,10 @@ export class Engine {
     this.fps = 0;
     this.frameId = requestAnimationFrame(this.frame);
     this.isRunning = true;
+    this.viewport.addEventListener("keydown", this.handleKeyDown);
+    this.viewport.addEventListener("keyup", this.handleKeyUp);
+    this.viewport.addEventListener("blur", this.clearKeyboard);
+    window.addEventListener("blur", this.clearKeyboard);
   }
 
   stop() {
@@ -111,6 +140,11 @@ export class Engine {
     this.frameId = null;
     this.previousTime = null;
     this.isRunning = false;
+    this.viewport.removeEventListener("keydown", this.handleKeyDown);
+    this.viewport.removeEventListener("keyup", this.handleKeyUp);
+    this.viewport.removeEventListener("blur", this.clearKeyboard);
+    window.removeEventListener("blur", this.clearKeyboard);
+    this.clearKeyboard();
   }
 
   private render(): void {

@@ -154,10 +154,11 @@ test('Engine keeps scene transforms out of the FPS overlay and the next frame', 
     getContext: () => context,
     setAttribute() {},
     addEventListener() {},
+    removeEventListener() {},
   };
   const container = { style: { setProperty() {} }, appendChild() {} };
   let nextFrame;
-  stubGlobal(t, 'window', { devicePixelRatio: 2 });
+  stubGlobal(t, 'window', Object.assign(new EventTarget(), { devicePixelRatio: 2 }));
   stubGlobal(t, 'document', {
     createElement: () => canvas,
     getElementById: id => id === 'container' ? container : null,
@@ -183,4 +184,92 @@ test('Engine keeps scene transforms out of the FPS overlay and the next frame', 
 
   const frame = [['rectangle', 0], ['rectangle', 20], ['FPS', (width - 32) * 2]];
   assert.deepEqual(draws, [...frame, ...frame]);
+});
+
+test('Engine reports held keys and new presses while the game is active', (t) => {
+  const context = { setTransform() {}, fillRect() {}, save() {}, restore() {} };
+  let focused = false;
+  const canvas = Object.assign(new EventTarget(), {
+    style: {},
+    classList: { add() {} },
+    getContext: () => context,
+    getBoundingClientRect: () => ({ width: 320, height: 180, left: 0, top: 0 }),
+    setAttribute() {},
+    focus() { focused = true; },
+  });
+  const gameWindow = new EventTarget();
+  const container = { style: { setProperty() {} }, appendChild() {} };
+  let nextFrame;
+  let timestamp = 0;
+  stubGlobal(t, 'window', gameWindow);
+  stubGlobal(t, 'document', { createElement: () => canvas, getElementById: () => container });
+  stubGlobal(t, 'requestAnimationFrame', callback => {
+    nextFrame = callback;
+    return 1;
+  });
+  stubGlobal(t, 'cancelAnimationFrame', () => {});
+
+  const events = [];
+  let keys;
+  const engine = new Engine(320, 180, {
+    update(_dt, keyboard) {
+      keys = [keyboard.isDown('ArrowLeft'), keyboard.wasPressed('ArrowLeft')];
+    },
+    render() {},
+    onKeyDown(event) {
+      events.push(event);
+      if (event.code === 'ArrowLeft') event.preventDefault();
+    },
+    onKeyUp(event) { events.push(event); },
+  }, false);
+
+  function key(type, code = 'ArrowLeft', repeat = false) {
+    const event = Object.assign(new Event(type, { cancelable: true }), { code, repeat });
+    canvas.dispatchEvent(event);
+    return event;
+  }
+
+  function assertKeys(held, pressed) {
+    nextFrame(timestamp += 16);
+    assert.deepEqual(keys, [held, pressed]);
+  }
+
+  assert.equal(canvas.tabIndex, 0);
+  assert.equal(key('keydown').defaultPrevented, false);
+  assert.deepEqual(events, []);
+
+  engine.start();
+  canvas.dispatchEvent(Object.assign(new Event('click'), { clientX: 0, clientY: 0 }));
+  assert.equal(focused, true);
+  assertKeys(false, false);
+
+  const down = key('keydown');
+  assert.equal(down.defaultPrevented, true);
+  const tab = key('keydown', 'Tab');
+  assert.equal(tab.defaultPrevented, false);
+  assertKeys(true, true);
+  const repeat = key('keydown', 'ArrowLeft', true);
+  assertKeys(true, false);
+  const up = key('keyup');
+  assert.deepEqual(events, [down, tab, repeat, up]);
+  assertKeys(false, false);
+
+  key('keydown');
+  key('keyup');
+  assertKeys(false, true);
+  assertKeys(false, false);
+
+  for (const target of [canvas, gameWindow]) {
+    key('keydown');
+    target.dispatchEvent(new Event('blur'));
+    key('keydown', 'ArrowLeft', true);
+    assertKeys(false, false);
+  }
+
+  key('keydown');
+  engine.stop();
+  assert.equal(key('keydown').defaultPrevented, false);
+  engine.start();
+  assertKeys(false, false);
+  engine.stop();
 });
