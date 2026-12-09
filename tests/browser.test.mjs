@@ -66,6 +66,24 @@ test('Sprite renders at coordinates passed as numbers or a position object', asy
     [image, 0, 0, 16, 24, 0, -5, 16, 24],
     [image, 0, 0, 16, 24, 12, 0, 16, 24],
   ]);
+
+  const operations = [];
+  for (const name of ['save', 'translate', 'scale', 'restore', 'drawImage']) {
+    context[name] = (...args) => operations.push([name, ...args]);
+  }
+  sprite.update(1 / 7);
+  for (const [flipX, flipY] of [[true, false], [false, true], [true, true]]) {
+    operations.length = 0;
+    if (flipX) sprite.render(context, -4, 5, { flipX, flipY });
+    else sprite.render(context, { x: -4, y: 5 }, { flipX, flipY });
+    assert.deepEqual(operations, [
+      ['save'],
+      ['translate', flipX ? 12 : -4, flipY ? 29 : 5],
+      ['scale', flipX ? -1 : 1, flipY ? -1 : 1],
+      ['drawImage', image, 16, 0, 16, 24, 0, 0, 16, 24],
+      ['restore'],
+    ]);
+  }
 });
 
 test('a failed image load can be retried and the successful image is reused', async (t) => {

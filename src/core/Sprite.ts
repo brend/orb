@@ -1,5 +1,10 @@
 import { loadImage } from "../utils/utils.assets.js";
 
+export interface SpriteRenderOptions {
+  flipX?: boolean;
+  flipY?: boolean;
+}
+
 export class Sprite {
   readonly frameCount: number;
   ready: boolean;
@@ -47,12 +52,19 @@ export class Sprite {
   render(
     context: CanvasRenderingContext2D,
     position: { x: number; y: number },
+    options?: SpriteRenderOptions,
   ): void;
-  render(context: CanvasRenderingContext2D, x: number, y: number): void;
+  render(
+    context: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    options?: SpriteRenderOptions,
+  ): void;
   render(
     context: CanvasRenderingContext2D,
     xOrPosition: number | { x: number; y: number },
-    y?: number,
+    yOrOptions?: number | SpriteRenderOptions,
+    options?: SpriteRenderOptions,
   ): void {
     if (!context) throw new Error("argument 'context' is required");
     if (!this.ready) return;
@@ -61,28 +73,23 @@ export class Sprite {
     const frameX = this.frame * frameWidth;
     const frameY = 0;
 
-    let x: number;
+    const x = typeof xOrPosition === "number" ? xOrPosition : xOrPosition.x;
+    const y = typeof xOrPosition === "number" ? yOrOptions as number : xOrPosition.y;
+    const { flipX, flipY } = (typeof yOrOptions === "object" ? yOrOptions : options) ?? {};
 
-    if (typeof xOrPosition === "number") {
-      x = xOrPosition;
-    } else {
-      x = xOrPosition.x;
-      y = xOrPosition.y;
+    if (flipX || flipY) {
+      context.save();
+      try {
+        context.translate(x + (flipX ? frameWidth : 0), y + (flipY ? frameHeight : 0));
+        context.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+        context.drawImage(this.image!, frameX, frameY, frameWidth, frameHeight, 0, 0, frameWidth, frameHeight);
+      } finally {
+        context.restore();
+      }
+      return;
     }
 
-    context.drawImage(
-      this.image!,
-      // source rectangle
-      frameX,
-      frameY,
-      frameWidth,
-      frameHeight,
-      // destination rectangle
-      x,
-      y!,
-      frameWidth,
-      frameHeight,
-    );
+    context.drawImage(this.image!, frameX, frameY, frameWidth, frameHeight, x, y, frameWidth, frameHeight);
   }
 
   update(dt: number) {
