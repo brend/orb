@@ -8,7 +8,7 @@ export interface SpriteRenderOptions {
 export class Sprite {
   readonly frameCount: number;
   ready: boolean;
-  private frame: number;
+  private _frame: number;
   private frameTime: number;
   private readonly frameDuration: number;
   private image: HTMLImageElement | null;
@@ -24,7 +24,7 @@ export class Sprite {
       throw new Error("animation fps must be a positive integer");
 
     this.frameCount = frameCount;
-    this.frame = 0;
+    this._frame = 0;
     this.frameTime = 0;
     this.frameDuration = 1.0 / animationFps;
 
@@ -49,6 +49,17 @@ export class Sprite {
     return this.image!.height;
   }
 
+  get frame(): number {
+    return this._frame;
+  }
+
+  set frame(value: number) {
+    if (!Number.isSafeInteger(value) || value < 0 || value >= this.frameCount) {
+      throw new Error("invalid value for frame");
+    }
+    this._frame = value;
+  }
+
   render(
     context: CanvasRenderingContext2D,
     position: { x: number; y: number },
@@ -70,7 +81,7 @@ export class Sprite {
     if (!this.ready) return;
     const frameWidth = this.width;
     const frameHeight = this.image!.height;
-    const frameX = this.frame * frameWidth;
+    const frameX = this._frame * frameWidth;
     const frameY = 0;
 
     const x = typeof xOrPosition === "number" ? xOrPosition : xOrPosition.x;
@@ -99,7 +110,7 @@ export class Sprite {
 
     while (this.frameTime >= this.frameDuration) {
       this.frameTime -= this.frameDuration;
-      this.frame = (this.frame + 1) % this.frameCount;
+      this._frame = (this._frame + 1) % this.frameCount;
     }
   }
 }
