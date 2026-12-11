@@ -2,6 +2,7 @@ import { Entity, EntityManager } from "./Entity.js";
 import { ComponentConstructor, ComponentPool } from "./Component.js";
 
 type Constructor = ComponentConstructor<object>;
+type QueryOptions = { without?: readonly Constructor[] };
 
 type Instances<T extends readonly Constructor[]> = {
   [K in keyof T]: InstanceType<T[K]>;
@@ -110,6 +111,18 @@ export class World {
       throw new Error("cannot use this method while iteration is in progress");
   }
 
+  /** Collects a snapshot of matching entities with their component references in query order. */
+  query<const T extends readonly [Constructor, ...Constructor[]]>(
+    types: T,
+    options?: QueryOptions,
+  ): [Entity, ...Instances<T>][] {
+    const matches: [Entity, ...Instances<T>][] = [];
+    this.visitMatches(types, (row) => {
+      matches.push([...row]);
+    }, options);
+    return matches;
+  }
+
   /** Runs the callback synchronously for each match. Return World.BREAK to stop. */
   each<const T extends readonly [Constructor, ...Constructor[]], Result = unknown>(
     types: T,
@@ -117,7 +130,25 @@ export class World {
       entity: Entity,
       ...components: Instances<T>
     ) => Result & SynchronousResult<Result>,
-    options?: { without?: readonly Constructor[] },
+    options?: QueryOptions,
+  ): void {
+    this.visitMatches(types, (row) => {
+      const result = callback(...row);
+      if (result === World.BREAK) return World.BREAK;
+
+      const thenable = result as { then?: unknown } | null | undefined;
+      if (typeof thenable?.then === "function") {
+        // Report the invalid result even if the promise has already rejected.
+        void Promise.resolve(result).catch(() => {});
+        throw new TypeError("World.each callbacks must be synchronous");
+      }
+    }, options);
+  }
+
+  private visitMatches<const T extends readonly [Constructor, ...Constructor[]]>(
+    types: T,
+    visit: (row: [Entity, ...Instances<T>]) => void | typeof World.BREAK,
+    options?: QueryOptions,
   ): void {
     this.throwIfIterating();
     this.isIterating = true;
@@ -140,26 +171,28 @@ export class World {
       }
 
       if (!smallestPool) return;
-      const excludedPools = options?.without?.map((type) =>
-        this.pools.get(type),
-      );
+      const excludedPools: ComponentPool<object>[] = [];
+      for (const type of options?.without ?? []) {
+        const pool = this.pools.get(type);
+        if (pool) excludedPools.push(pool);
+      }
 
-      for (const entity of smallestPool.entities) {
-        if (excludedPools?.some((pool) => pool?.has(entity))) continue;
-
-        const components = requiredPools.map((pool) => pool.get(entity));
-        if (components.some((component) => component === undefined)) continue;
-
-        // The pools follow the same order as the constructor tuple.
-        const result = callback(entity, ...(components as Instances<T>));
-        if (result === World.BREAK) break;
-
-        const thenable = result as { then?: unknown } | null | undefined;
-        if (typeof thenable?.then === "function") {
-          // Report the invalid result even if the promise has already rejected.
-          void Promise.resolve(result).catch(() => {});
-          throw new TypeError("World.each callbacks must be synchronous");
+      // Reuse the argument tuple during traversal. query copies it for each match.
+      const row: object[] = [];
+      candidates: for (let i = 0; i < smallestPool.entities.length; i++) {
+        const entity = smallestPool.entities[i];
+        for (const pool of excludedPools) {
+          if (pool.has(entity)) continue candidates;
         }
+
+        row[0] = entity;
+        for (let j = 0; j < requiredPools.length; j++) {
+          const pool = requiredPools[j];
+          const component = pool === smallestPool ? pool.components[i] : pool.get(entity);
+          if (component === undefined) continue candidates;
+          row[j + 1] = component;
+        }
+        if (visit(row as [Entity, ...Instances<T>]) === World.BREAK) break;
       }
     } finally {
       this.isIterating = false;
