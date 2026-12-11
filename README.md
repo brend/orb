@@ -2,23 +2,6 @@
 
 Orb (`@waldrumpus/orb`) provides reusable utilities for TypeScript browser games, including a canvas engine, scenes, sprites, and an entity-component system.
 
-## Publishing to npm
-
-The GitHub Actions workflow publishes `@waldrumpus/orb` when a newly pushed
-stable release tag matches the package version and `npm test` passes.
-In the package's npm settings, configure GitHub Actions as a trusted publisher
-with owner `brend`, repository `orb`, and workflow filename `publish.yml`.
-Leave the environment blank and enable direct publishing with `npm publish`.
-
-For a patch release, start from a clean, up-to-date `main` containing the
-workflow. The first command updates the package and lockfile, commits them,
-and creates the release tag. The second pushes that commit and tag together.
-
-```sh
-npm version patch
-git push --atomic origin main "v$(node -p "require('./package.json').version")"
-```
-
 ## Start a new game
 
 The [game template](templates/game/README.md) includes TypeScript, Vite, HTML, CSS, and a starter scene wired to Orb. From the root of the Orb checkout, run:
@@ -73,3 +56,37 @@ export class GameScene implements Scene {
   }
 }
 ```
+
+## Querying entities
+
+Orb 0.12.0 adds `World.query`. Pass one or more component classes to get an array of matching entities. Each row starts with the entity handle, followed by its components in the order requested. Use `without` to skip entities that have any of the listed components.
+
+```ts
+import { World } from "@waldrumpus/orb";
+
+class Health { hp = 0; }
+class Invulnerable {}
+
+const world = new World();
+world.create(new Health());
+world.create(new Health(), new Invulnerable());
+
+for (const [entity, health] of world.query([Health], { without: [Invulnerable] })) {
+  if (health.hp <= 0) world.destroy(entity);
+}
+```
+
+The array captures membership at query time and holds references to the original components. You can destroy entities while looping over the returned rows, as above. For a synchronous callback on each match, use `world.each`. Its callback can update component fields and return `World.BREAK` to stop early. Defer changes to entity or component membership until `each` returns.
+
+## Publishing to npm
+
+The release workflow uses npm trusted publishing for `brend/orb` and workflow filename `publish.yml`. Pushing a new stable tag such as `v0.12.0` triggers the workflow. It checks that the tag matches the version in `package.json`, installs dependencies with `npm ci`, runs `npm test`, and publishes `@waldrumpus/orb` with public access if all checks pass.
+
+To release from a clean, up-to-date `main`, choose `patch` for a bug fix or `minor` for a new feature. For example, these commands create a minor version commit and tag, then push them together:
+
+```sh
+release_tag=$(npm version minor)
+git push --atomic origin main "$release_tag"
+```
+
+Follow the release in [GitHub Actions](https://github.com/brend/orb/actions/workflows/publish.yml). After it succeeds, run `npm view @waldrumpus/orb version` to check the published version.
