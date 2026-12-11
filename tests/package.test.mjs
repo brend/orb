@@ -6,6 +6,21 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+function packageManifest(manifests) {
+  if (Array.isArray(manifests)) {
+    assert.equal(manifests.length, 1);
+    return manifests[0];
+  }
+  return manifests['@waldrumpus/orb'];
+}
+
+test('npm pack manifest supports array and package-keyed output', () => {
+  const manifest = { name: '@waldrumpus/orb', files: [{ path: 'dist/index.js' }] };
+  assert.deepEqual(packageManifest([manifest]), manifest);
+  assert.deepEqual(packageManifest({ '@waldrumpus/orb': manifest }), manifest);
+  assert.throws(() => packageManifest([]));
+});
+
 test('npm pack excludes JavaScript left over from a previous build', (t) => {
   const root = new URL('../', import.meta.url);
   const scratch = mkdtempSync(join(tmpdir(), 'orb-pack-'));
@@ -31,8 +46,8 @@ test('npm pack excludes JavaScript left over from a previous build', (t) => {
   assert.ifError(pack.error);
   assert.equal(pack.status, 0, pack.stderr);
   const manifests = JSON.parse(pack.stdout);
-  assert.equal(manifests.length, 1);
-  const [manifest] = manifests;
+  const manifest = packageManifest(manifests);
+  assert.ok(manifest, 'npm pack should return the package manifest');
   assert.equal(manifest.name, '@waldrumpus/orb');
   const files = manifest.files.map(file => file.path);
   assert.ok(files.includes('dist/index.js'), 'the package should contain the current entry point');
