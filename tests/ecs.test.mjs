@@ -277,9 +277,22 @@ test('array queries support one or more required components and exclude any list
     moving.push([id, hp, pos, speed]);
   }, { without: [Frozen, Sleeping] });
   assert.deepEqual(moving, [[awake, health, position, velocity]]);
+  const rows = world.query([Health, Position, Velocity], { without: [Frozen, Sleeping] });
+  assert.deepEqual(rows, moving);
+  assert.equal(rows[0][2], position);
+  assert.deepEqual(world.query([Position, Frozen]), []);
 
   world.each([Position, Frozen], () => assert.fail('required component is missing'));
   assert.equal(world.pools.has(Frozen), false);
+});
+
+test('collected query rows retain independent entity and component slots', () => {
+  const world = new World();
+  const first = new Position(1);
+  const second = new Position(2);
+  const a = world.create(first);
+  const b = world.create(second);
+  assert.deepEqual(world.query([Position]), [[a, first], [b, second]]);
 });
 
 test('queries skip candidates that are missing any required component', () => {

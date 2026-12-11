@@ -36,6 +36,16 @@ world.each([], () => {});
 
 const movement = [Position, Velocity] as const;
 const options = { without: [Health] } as const;
+for (const [id, position, velocity] of world.query(movement, options)) {
+  world.isAlive(id);
+  position.x += velocity.dx;
+  // @ts-expect-error The first returned component is a Position.
+  position.dx;
+}
+
+// @ts-expect-error A query needs at least one required component.
+world.query([]);
+
 world.each(movement, (id, position, velocity) => {
   world.isAlive(id);
   position.x += velocity.dx;

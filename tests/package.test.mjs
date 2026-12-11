@@ -30,7 +30,7 @@ test('npm pack excludes JavaScript left over from a previous build', (t) => {
 
   assert.ifError(pack.error);
   assert.equal(pack.status, 0, pack.stderr);
-  const [manifest] = JSON.parse(pack.stdout);
+  const manifest = JSON.parse(pack.stdout)['@waldrumpus/orb'];
   const files = manifest.files.map(file => file.path);
   assert.ok(files.includes('dist/index.js'), 'the package should contain the current entry point');
   assert.ok(!files.includes(obsoleteFile), `the package should exclude ${obsoleteFile}`);
