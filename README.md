@@ -2,6 +2,23 @@
 
 Orb (`@waldrumpus/orb`) provides reusable utilities for TypeScript browser games, including a canvas engine, scenes, sprites, and an entity-component system.
 
+## Publishing to npm
+
+The GitHub Actions workflow publishes `@waldrumpus/orb` when a newly pushed
+stable release tag matches the package version and `npm test` passes.
+In the package's npm settings, configure GitHub Actions as a trusted publisher
+with owner `brend`, repository `orb`, and workflow filename `publish.yml`.
+Leave the environment blank and enable direct publishing with `npm publish`.
+
+For a patch release, start from a clean, up-to-date `main` containing the
+workflow. The first command updates the package and lockfile, commits them,
+and creates the release tag. The second pushes that commit and tag together.
+
+```sh
+npm version patch
+git push --atomic origin main "v$(node -p "require('./package.json').version")"
+```
+
 ## Start a new game
 
 The [game template](templates/game/README.md) includes TypeScript, Vite, HTML, CSS, and a starter scene wired to Orb. From the root of the Orb checkout, run:
