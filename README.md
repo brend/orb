@@ -1,4 +1,4 @@
-# <img src="assets/orb.png"> Orb
+# <img src="assets/orb.png" width="64" height="64"> Orb
 
 Orb (`@waldrumpus/orb`) provides reusable utilities for TypeScript browser games, including a canvas engine, scenes, sprites, and an entity-component system.
 
