@@ -26,6 +26,12 @@ export class EntityManager {
   private readonly freeSlotIndices: number[] = [];
   private readonly ownershipToken = Symbol();
 
+  private liveCount = 0;
+
+  get count(): number {
+    return this.liveCount;
+  }
+
   create(): Entity {
     let index: number;
     let slot: EntitySlot;
@@ -43,6 +49,7 @@ export class EntityManager {
       new EntityHandle(index, slot.generation, this.ownershipToken),
     ) as Entity;
     slot.handle = handle;
+    this.liveCount++;
     return handle;
   }
 
@@ -51,6 +58,7 @@ export class EntityManager {
 
     const slot = this.slots[e.slot];
     slot.handle = undefined;
+    this.liveCount--;
 
     // prevent generation exhaustion
     if (slot.generation === Number.MAX_SAFE_INTEGER) return;

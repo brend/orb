@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { Engine, Sprite, VoicePlayer } from '../dist/index.js';
+import { Engine, Sprite, VoicePlayer, World } from '../dist/index.js';
 import { loadImage } from '../dist/utils/utils.assets.js';
 
 function stubGlobal(t, name, value) {
@@ -140,7 +140,7 @@ test('VoicePlayer stays disabled when an earlier enable finishes resuming audio'
   assert.equal(player.ready, false, 'the player should remain muted after resume');
 });
 
-test('Engine keeps scene transforms out of the FPS overlay and the next frame', (t) => {
+test('Engine keeps scene transforms out of the debug overlay and the next frame', (t) => {
   const draws = [];
   const savedTransforms = [];
   let scaleX = 1;
@@ -162,8 +162,9 @@ test('Engine keeps scene transforms out of the FPS overlay and the next frame', 
     fillRect(x) {
       draws.push(['rectangle', scaleX * x + offsetX]);
     },
-    fillText(_text, x) {
-      draws.push(['FPS', scaleX * x + offsetX]);
+    measureText(text) { return { width: text.length * 5 }; },
+    fillText(text, x) {
+      draws.push([text, scaleX * x + offsetX]);
     },
   };
   const canvas = {
@@ -194,14 +195,44 @@ test('Engine keeps scene transforms out of the FPS overlay and the next frame', 
       ctx.translate(10, 0);
       ctx.fillRect(0, 0, 1, 1);
     },
-  });
+  }, 'Game', 3);
+  assert.equal(canvas.width, width * 6);
+  let reads = 0;
+  engine.debug.watch('Level', () => ++reads);
   engine.start();
   nextFrame(0);
-  nextFrame(16);
-  engine.stop();
+  const scene = [['rectangle', 0], ['rectangle', 60]];
+  assert.deepEqual(draws.splice(0), scene);
+  assert.equal(reads, 0);
 
-  const frame = [['rectangle', 0], ['rectangle', 20], ['FPS', (width - 32) * 2]];
-  assert.deepEqual(draws, [...frame, ...frame]);
+  const world = new World();
+  world.create({}, new Date());
+  engine.debug.watchWorld(world);
+  engine.debug.show();
+  nextFrame(500);
+  assert.equal(engine.fps, 2);
+  assert.deepEqual(draws.slice(0, 4), [...scene, ['rectangle', 24], ['FPS', 48]]);
+  assert.deepEqual(draws.splice(3).map(([text]) => text), [
+    'FPS', '2', 'Entities', '1', 'Components', '2', 'Component types', '2', 'Level', '1',
+  ]);
+  draws.length = 0;
+  engine.debug.toggle();
+  nextFrame(516);
+  assert.deepEqual(draws.splice(0), scene);
+  assert.equal(reads, 1);
+
+  engine.debug.watchWorld(undefined);
+  engine.debug.unwatch('Level');
+  engine.debug.toggle();
+  nextFrame(532);
+  assert.deepEqual(draws.splice(0).map(([text]) => text),
+    ['rectangle', 'rectangle', 'rectangle', 'FPS', '2']);
+  engine.debug.hide();
+  nextFrame(548);
+  assert.deepEqual(draws, scene);
+  assert.equal(reads, 1);
+  assert.equal(savedTransforms.length, 0);
+  engine.stop();
 });
 
 test('Engine reports held keys and new presses while the game is active', (t) => {
@@ -239,7 +270,7 @@ test('Engine reports held keys and new presses while the game is active', (t) =>
       if (event.code === 'ArrowLeft') event.preventDefault();
     },
     onKeyUp(event) { events.push(event); },
-  }, false);
+  });
 
   function key(type, code = 'ArrowLeft', repeat = false) {
     const event = Object.assign(new Event(type, { cancelable: true }), { code, repeat });

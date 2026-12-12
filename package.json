@@ -21,6 +21,7 @@
   "scripts": {
     "test": "npm run build && tsc -p tests/tsconfig.json && node --test tests/*.test.mjs",
     "build": "tsc",
+    "typecheck": "tsc --noEmit --strict",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "prepack": "npm run clean && npm run build"
   },

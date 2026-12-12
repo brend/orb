@@ -1,13 +1,16 @@
+import { DebugOverlay } from "./DebugOverlay.js";
 import { generateCanvas } from "../utils/utils.canvas.js";
 import type { KeyboardState, Scene } from "./Scene.js";
 
 export class Engine {
-  constants: { width: number; height: number; showFps: boolean; zoom: number };
+  constants: { width: number; height: number; zoom: number };
   frameId: number | null;
   previousTime: number | null;
   sampleTime: number;
   sampleFrames: number;
-  fps: number;
+  readonly debug = new DebugOverlay();
+  private measuredFps = 0;
+
   viewport: HTMLCanvasElement;
   context: CanvasRenderingContext2D;
   scene: Scene;
@@ -24,16 +27,14 @@ export class Engine {
     width: number,
     height: number,
     scene: Scene,
-    showFps = true,
     title = "My Game",
     zoom = 1,
   ) {
-    this.constants = { width, height, showFps, zoom };
+    this.constants = { width, height, zoom };
     this.frameId = null;
     this.previousTime = null;
     this.sampleTime = 0;
     this.sampleFrames = 0;
-    this.fps = 0;
     this.scene = scene;
 
     this.viewport = generateCanvas(width, height, zoom);
@@ -51,6 +52,10 @@ export class Engine {
     );
 
     this.viewport.addEventListener("click", this.handleClick);
+  }
+
+  get fps(): number {
+    return this.measuredFps;
   }
 
   private handleClick = (event: MouseEvent) => {
@@ -105,7 +110,7 @@ export class Engine {
       this.sampleTime += seconds;
       this.sampleFrames += 1;
       if (this.sampleTime >= 0.5) {
-        this.fps = Math.round(this.sampleFrames / this.sampleTime);
+        this.measuredFps = Math.round(this.sampleFrames / this.sampleTime);
         this.sampleTime = 0;
         this.sampleFrames = 0;
       }
@@ -125,7 +130,7 @@ export class Engine {
     this.previousTime = null;
     this.sampleTime = 0;
     this.sampleFrames = 0;
-    this.fps = 0;
+    this.measuredFps = 0;
     this.frameId = requestAnimationFrame(this.frame);
     this.isRunning = true;
     this.viewport.addEventListener("keydown", this.handleKeyDown);
@@ -154,12 +159,7 @@ export class Engine {
     ctx.fillRect(0, 0, this.constants.width, this.constants.height);
 
     this.renderScene();
-
-    if (this.constants.showFps) {
-      ctx.font = "6px monospace";
-      ctx.fillStyle = "#facc15";
-      ctx.fillText(`${this.fps} FPS`, this.constants.width - 32, 10);
-    }
+    this.debug.render(ctx, this.fps);
   }
 
   private renderScene(): void {

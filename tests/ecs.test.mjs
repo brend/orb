@@ -597,3 +597,23 @@ test('query array reads scale with the smallest required pool', () => {
   assert.deepEqual(speeds, [velocity]);
   assert.ok(reads <= 12, `Expected few array reads with one candidate, got ${reads}`);
 });
+
+test('world stats count live entities and attached components by nonempty type', () => {
+  const world = new World();
+  const empty = world.stats;
+  assert.deepEqual(empty, { entityCount: 0, componentCount: 0, componentTypeCount: 0 });
+  const a = world.create();
+  const b = world.create(new Position(), new Health());
+  world.add(b, new Position());
+  world.add(a, new Position());
+  assert.deepEqual(world.stats, { entityCount: 2, componentCount: 3, componentTypeCount: 2 });
+  world.remove(b, new Health());
+  world.destroy(b);
+  world.destroy(b);
+  assert.deepEqual(world.stats, { entityCount: 1, componentCount: 1, componentTypeCount: 1 });
+  world.remove(a, new Position());
+  assert.deepEqual(world.stats, { entityCount: 1, componentCount: 0, componentTypeCount: 0 });
+  world.destroy(a);
+  assert.throws(() => world.create(new Position(), Object.create(null)));
+  assert.deepEqual(world.stats, empty);
+});

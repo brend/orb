@@ -17,12 +17,29 @@ function getComponentType<T extends object>(component: T): ComponentConstructor<
   return type as ComponentConstructor<T>;
 }
 
+export interface WorldStats {
+  readonly entityCount: number;
+  readonly componentCount: number;
+  readonly componentTypeCount: number;
+}
+
 export class World {
   static readonly BREAK = Symbol("World.BREAK");
 
   private readonly entities = new EntityManager();
   private readonly pools = new Map<Function, ComponentPool<any>>();
   private isIterating = false;
+
+  /** Snapshot of live entities, attached components and nonempty component types. */
+  get stats(): WorldStats {
+    let componentCount = 0;
+    let componentTypeCount = 0;
+    for (const pool of this.pools.values()) {
+      componentCount += pool.components.length;
+      if (pool.components.length > 0) componentTypeCount++;
+    }
+    return { entityCount: this.entities.count, componentCount, componentTypeCount };
+  }
 
   create(...components: object[]): Entity {
     this.throwIfIterating();

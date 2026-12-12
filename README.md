@@ -7,13 +7,37 @@ Orb (`@waldrumpus/orb`) provides reusable utilities for TypeScript browser games
 The [game template](templates/game/README.md) includes TypeScript, Vite, HTML, CSS, and a starter scene wired to Orb. From the root of the Orb checkout, run:
 
 ```sh
+npm ci
+npm run build
 cp -R templates/game ../my-game
 cd ../my-game
-npm ci
+npm install ../orb
 npm run dev
 ```
 
+The template uses the local Orb build. If the checkout has a different directory name, replace `../orb` with its path when installing in the copied game.
+
 Edit `src/GameScene.ts` to build your game. Run `npm run build` to generate the production site in `dist/`.
+
+## Debug overlay
+
+The `Engine` constructor now takes `(width, height, scene, title?, zoom?)`. Remove the old `showFps` argument. The overlay starts hidden. Call `engine.debug.show()` for FPS alone, or register a world and custom metrics as well.
+
+```ts
+const engine = new Engine(width, height, scene, document.title, zoom);
+engine.debug.watchWorld(world);
+engine.debug.watch("Level", () => currentLevel);
+engine.debug.show();
+engine.start();
+```
+
+Use `hide()` or `toggle()` on `engine.debug` at runtime. Orb draws the panel after the scene in viewport coordinates. Each visible frame reads custom metrics once. A callback can return a number, string or boolean. Reusing a label replaces that callback. Remove it with `engine.debug.unwatch("Level")`. Pass another world to `watchWorld` to switch worlds or pass `undefined` to detach.
+
+For a custom HUD, read `engine.fps` and `world.stats` even when the overlay is hidden. FPS starts at zero and updates roughly every half second using elapsed frame time. Each read of `world.stats` returns a read-only snapshot computed from component pool sizes.
+
+- `entityCount` includes all live entities, even those without components.
+- `componentCount` counts attached components. Replacing a component leaves the count unchanged.
+- `componentTypeCount` counts types with at least one attached component.
 
 ## Keyboard input
 
@@ -21,7 +45,7 @@ Tab to the canvas or click it to give the game keyboard focus. While the engine 
 
 Scenes can also implement `onKeyDown` and `onKeyUp` to receive the original events, including browser auto-repeat. Call `preventDefault()` in a keyboard handler for keys the game uses, such as arrows that would otherwise scroll the page.
 
-To try this against a local checkout, run `npm pack` in Orb and install the resulting tarball in your copy of the game template with `npm install /path/to/the/tarball.tgz`. Then replace the starter `src/GameScene.ts` with this scene. The arrow keys move the square and Space returns it to the center.
+To try this in the game template, replace the starter `src/GameScene.ts` with this scene. The arrow keys move the square and Space returns it to the center.
 
 ```ts
 import type { KeyboardState, Scene } from "@waldrumpus/orb";
