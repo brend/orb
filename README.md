@@ -9,13 +9,13 @@ The [game template](templates/game/README.md) includes TypeScript, Vite, HTML, C
 ```sh
 npm ci
 npm run build
-cp -R templates/game ../my-game
+npm run create-game -- ../my-game
 cd ../my-game
-npm install ../orb
+npm install
 npm run dev
 ```
 
-The template uses the local Orb build. If the checkout has a different directory name, replace `../orb` with its path when installing in the copied game.
+The command names the package after the new directory, points it to this Orb checkout, and creates a fresh lockfile when you run `npm install`. New games use the template in your current checkout; existing games keep their own files. Rebuild Orb after changing it locally.
 
 Edit `src/GameScene.ts` to build your game. Run `npm run build` to generate the production site in `dist/`.
 
