@@ -50,28 +50,64 @@ export class Engine {
     (document.getElementById("playfield") ?? container).appendChild(
       this.viewport,
     );
-
-    this.viewport.addEventListener("click", this.handleClick);
   }
 
   get fps(): number {
     return this.measuredFps;
   }
 
-  private handleClick = (event: MouseEvent) => {
+  private pointerPosition(event: MouseEvent): { x: number; y: number } | null {
+    const rect = this.viewport.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+
+    return {
+      x: ((event.clientX - rect.left) * this.constants.width) / rect.width,
+      y: ((event.clientY - rect.top) * this.constants.height) / rect.height,
+    };
+  }
+
+  private handlePointerDown = (event: PointerEvent) => {
     if (!this.isRunning) return;
 
     this.viewport.focus();
+    const position = this.pointerPosition(event);
+    if (position) this.scene.onPointerDown?.(position.x, position.y, event);
+  };
 
-    const rect = this.viewport.getBoundingClientRect();
+  private handlePointerUp = (event: PointerEvent) => {
+    const position = this.pointerPosition(event);
+    if (position) this.scene.onPointerUp?.(position.x, position.y, event);
+  };
 
-    if (rect.width === 0 || rect.height === 0) return;
+  private handlePointerMove = (event: PointerEvent) => {
+    const position = this.pointerPosition(event);
+    if (position) this.scene.onPointerMove?.(position.x, position.y, event);
+  };
 
-    const x = ((event.clientX - rect.left) * this.constants.width) / rect.width;
-    const y =
-      ((event.clientY - rect.top) * this.constants.height) / rect.height;
+  private handlePointerEnter = (event: PointerEvent) => {
+    const position = this.pointerPosition(event);
+    if (position) this.scene.onPointerEnter?.(position.x, position.y, event);
+  };
 
-    this.scene.onPointerDown?.(x, y);
+  private handlePointerLeave = (event: PointerEvent) => {
+    const position = this.pointerPosition(event);
+    if (position) this.scene.onPointerLeave?.(position.x, position.y, event);
+  };
+
+  private handlePointerCancel = (event: PointerEvent) => {
+    const position = this.pointerPosition(event);
+    if (position) this.scene.onPointerCancel?.(position.x, position.y, event);
+  };
+
+  private handleClick = (event: MouseEvent) => {
+    this.viewport.focus();
+    const position = this.pointerPosition(event);
+    if (position) this.scene.onClick?.(position.x, position.y, event);
+  };
+
+  private handleWheel = (event: WheelEvent) => {
+    const position = this.pointerPosition(event);
+    if (position) this.scene.onWheel?.(position.x, position.y, event);
   };
 
   private handleKeyDown = (event: KeyboardEvent) => {
@@ -133,6 +169,14 @@ export class Engine {
     this.measuredFps = 0;
     this.frameId = requestAnimationFrame(this.frame);
     this.isRunning = true;
+    this.viewport.addEventListener("pointerdown", this.handlePointerDown);
+    this.viewport.addEventListener("pointerup", this.handlePointerUp);
+    this.viewport.addEventListener("pointermove", this.handlePointerMove);
+    this.viewport.addEventListener("pointerenter", this.handlePointerEnter);
+    this.viewport.addEventListener("pointerleave", this.handlePointerLeave);
+    this.viewport.addEventListener("pointercancel", this.handlePointerCancel);
+    this.viewport.addEventListener("click", this.handleClick);
+    this.viewport.addEventListener("wheel", this.handleWheel);
     this.viewport.addEventListener("keydown", this.handleKeyDown);
     this.viewport.addEventListener("keyup", this.handleKeyUp);
     this.viewport.addEventListener("blur", this.clearKeyboard);
@@ -145,6 +189,14 @@ export class Engine {
     this.frameId = null;
     this.previousTime = null;
     this.isRunning = false;
+    this.viewport.removeEventListener("pointerdown", this.handlePointerDown);
+    this.viewport.removeEventListener("pointerup", this.handlePointerUp);
+    this.viewport.removeEventListener("pointermove", this.handlePointerMove);
+    this.viewport.removeEventListener("pointerenter", this.handlePointerEnter);
+    this.viewport.removeEventListener("pointerleave", this.handlePointerLeave);
+    this.viewport.removeEventListener("pointercancel", this.handlePointerCancel);
+    this.viewport.removeEventListener("click", this.handleClick);
+    this.viewport.removeEventListener("wheel", this.handleWheel);
     this.viewport.removeEventListener("keydown", this.handleKeyDown);
     this.viewport.removeEventListener("keyup", this.handleKeyUp);
     this.viewport.removeEventListener("blur", this.clearKeyboard);

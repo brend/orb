@@ -81,6 +81,32 @@ export class GameScene implements Scene {
 }
 ```
 
+## Pointer and mouse input
+
+Scenes can implement `onPointerDown`, `onPointerUp`, `onPointerMove`, `onPointerEnter`, `onPointerLeave`, and `onPointerCancel`. These receive `(x, y, event)`, with `x` and `y` scaled to the scene's logical canvas coordinates. The original `PointerEvent` is the third argument, so a handler can inspect `button`, `buttons`, `pointerType`, or `pointerId`, and call `preventDefault()` when needed. Coordinates can be outside the canvas after a pointer leaves it. Events are delivered only while the engine is running.
+
+`onClick` receives a `MouseEvent` after a click. `onWheel` receives a `WheelEvent`, including its `deltaX` and `deltaY`; call `preventDefault()` in the handler to stop page scrolling. Pointer presses and clicks focus the canvas for keyboard input.
+
+`onPointerDown` now fires on the browser's `pointerdown` event. If your scene used it for completed clicks, move that handler to `onClick`.
+
+```ts
+import type { Scene } from "@waldrumpus/orb";
+
+class GameScene implements Scene {
+  update(): void {}
+  render(ctx: CanvasRenderingContext2D): void {}
+
+  onPointerDown(x: number, y: number, event: PointerEvent): void {
+    if (event.button === 0) console.log("Pressed", x, y);
+  }
+
+  onWheel(x: number, y: number, event: WheelEvent): void {
+    event.preventDefault();
+    console.log("Scrolled", x, y, event.deltaY);
+  }
+}
+```
+
 ## Querying entities
 
 Orb 0.12.0 adds `World.query`. Pass one or more component classes to get an array of matching entities. Each row starts with the entity handle, followed by its components in the order requested. Use `without` to skip entities that have any of the listed components.

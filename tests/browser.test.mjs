@@ -322,3 +322,81 @@ test('Engine reports held keys and new presses while the game is active', (t) =>
   assertKeys(false, false);
   engine.stop();
 });
+
+test('Engine delivers pointer, click, and wheel events in scene coordinates', (t) => {
+  const context = { setTransform() {}, fillRect() {}, save() {}, restore() {} };
+  let rect = { left: 40, top: 20, width: 640, height: 360 };
+  let focusCount = 0;
+  const canvas = Object.assign(new EventTarget(), {
+    style: {},
+    classList: { add() {} },
+    getContext: () => context,
+    getBoundingClientRect: () => rect,
+    setAttribute() {},
+    focus() { focusCount++; },
+  });
+  const container = { style: { setProperty() {} }, appendChild() {} };
+  stubGlobal(t, 'window', Object.assign(new EventTarget(), { devicePixelRatio: 1 }));
+  stubGlobal(t, 'document', { createElement: () => canvas, getElementById: () => container });
+  stubGlobal(t, 'requestAnimationFrame', () => 1);
+  stubGlobal(t, 'cancelAnimationFrame', () => {});
+
+  const received = [];
+  const scene = { update() {}, render() {} };
+  for (const name of [
+    'onPointerDown', 'onPointerUp', 'onPointerMove', 'onPointerEnter',
+    'onPointerLeave', 'onPointerCancel', 'onClick', 'onWheel',
+  ]) {
+    scene[name] = (x, y, event) => {
+      received.push([name, x, y, event]);
+      if (name === 'onWheel') event.preventDefault();
+    };
+  }
+  const engine = new Engine(320, 180, scene);
+  const dispatch = (type, clientX = 200, clientY = 110) => {
+    const event = Object.assign(new Event(type, { cancelable: true }), {
+      clientX, clientY, button: 2, buttons: 2, pointerId: 7, pointerType: 'pen',
+      deltaY: type === 'wheel' ? 8 : undefined,
+    });
+    canvas.dispatchEvent(event);
+    return event;
+  };
+
+  dispatch('pointerdown');
+  dispatch('click');
+  assert.deepEqual(received, []);
+  assert.equal(focusCount, 0);
+
+  engine.start();
+  const types = [
+    ['pointerdown', 'onPointerDown'], ['pointermove', 'onPointerMove'],
+    ['pointerenter', 'onPointerEnter'], ['pointerup', 'onPointerUp'],
+    ['pointerleave', 'onPointerLeave'], ['pointercancel', 'onPointerCancel'],
+    ['click', 'onClick'], ['wheel', 'onWheel'],
+  ];
+  for (const [type, name] of types) {
+    const event = dispatch(type);
+    assert.deepEqual(received.at(-1), [name, 80, 45, event]);
+    if (type === 'wheel') assert.equal(event.defaultPrevented, true);
+  }
+  assert.equal(focusCount, 2, 'pointerdown and click focus the canvas');
+  assert.equal(received[0][3].pointerType, 'pen');
+  assert.equal(received.at(-1)[3].deltaY, 8);
+
+  dispatch('pointermove', 8, 400);
+  assert.deepEqual(received.at(-1).slice(0, 3), ['onPointerMove', -16, 190]);
+  rect = { ...rect, width: 0 };
+  const count = received.length;
+  dispatch('pointermove');
+  assert.equal(received.length, count);
+
+  engine.stop();
+  dispatch('pointerdown');
+  dispatch('wheel');
+  assert.equal(received.length, count);
+  engine.start();
+  rect = { left: 0, top: 0, width: 320, height: 180 };
+  dispatch('pointerup', 10, 15);
+  assert.deepEqual(received.at(-1).slice(0, 3), ['onPointerUp', 10, 15]);
+  engine.stop();
+});
