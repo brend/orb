@@ -1,4 +1,4 @@
-export { Sprite, type SpriteRenderOptions } from "./core/Sprite.js";
+export { Sprite, type SpriteRenderOptions, type SpriteSheetGrid } from "./core/Sprite.js";
 export { Timer } from "./core/Timer.js";
 export { DebugOverlay } from "./engine/DebugOverlay.js";
 export { Engine } from "./engine/Engine.js";

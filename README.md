@@ -19,6 +19,21 @@ The command names the package after the new directory, points it to this Orb che
 
 Edit `src/GameScene.ts` to build your game. Run `npm run build` to generate the production site in `dist/`.
 
+## Sprite sheets
+
+Pass a frame count for a horizontal strip, or pass the column and row counts for a tightly packed grid of equal-sized frames. The optional third argument sets the animation rate, which defaults to 7 frames per second.
+
+```ts
+import { Sprite } from "@waldrumpus/orb";
+
+const strip = new Sprite("strip.png", 8, 12);
+const grid = new Sprite("grid.png", { columns: 4, rows: 2 }, 12);
+```
+
+Frame indices start at zero in the upper-left corner and advance left to right, then top to bottom. Every cell counts as a frame, and the animation loops back to frame zero after the last cell. Once the image loads, `width` and `height` give the dimensions of one frame.
+
+Call `grid.setFrame(2, 1)` to select the third column of the second row. Both coordinates are zero-based, and horizontal strips use row `0`. Calls to `update(dt)` continue animating from the selected frame.
+
 ## Debug overlay
 
 The `Engine` constructor now takes `(width, height, scene, title?, zoom?)`. Remove the old `showFps` argument. The overlay starts hidden. Call `engine.debug.show()` for FPS alone, or register a world and custom metrics as well.

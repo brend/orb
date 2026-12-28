@@ -86,6 +86,81 @@ test('Sprite renders at coordinates passed as numbers or a position object', asy
   }
 });
 
+test('Sprite animates across grid rows and wraps after the last cell', async (t) => {
+  stubGlobal(t, 'Image', class {
+    width = 48;
+    height = 40;
+
+    set src(_url) {
+      this.onload();
+    }
+  });
+
+  const url = '/sprite-grid.png';
+  const sprite = new Sprite(url, { columns: 3, rows: 2 }, 8);
+  const image = await loadImage(url);
+  const operations = [];
+  const context = {};
+  for (const name of ['save', 'translate', 'scale', 'restore', 'drawImage']) {
+    context[name] = (...args) => operations.push([name, ...args]);
+  }
+
+  assert.equal(sprite.frameCount, 6);
+  assert.equal(sprite.width, 16);
+  assert.equal(sprite.height, 20);
+  assert.throws(() => { sprite.frame = 6; }, /invalid value for frame/);
+
+  sprite.frame = 2;
+  sprite.render(context, 4, 5);
+  sprite.update(1 / 8);
+  assert.equal(sprite.frame, 3);
+  sprite.render(context, { x: 4, y: 5 }, { flipX: true, flipY: true });
+
+  sprite.setFrame(2, 1);
+  assert.equal(sprite.frame, 5);
+  sprite.render(context, 4, 5);
+  sprite.update(1 / 8);
+  assert.equal(sprite.frame, 0);
+  sprite.render(context, 4, 5);
+
+  assert.deepEqual(operations, [
+    ['drawImage', image, 32, 0, 16, 20, 4, 5, 16, 20],
+    ['save'],
+    ['translate', 20, 25],
+    ['scale', -1, -1],
+    ['drawImage', image, 0, 20, 16, 20, 0, 0, 16, 20],
+    ['restore'],
+    ['drawImage', image, 32, 20, 16, 20, 4, 5, 16, 20],
+    ['drawImage', image, 0, 0, 16, 20, 4, 5, 16, 20],
+  ]);
+});
+
+test('Sprite checks frame coordinates against the sheet before selecting a frame', (t) => {
+  stubGlobal(t, 'Image', class {});
+
+  const grid = new Sprite('/sprite-frame-grid.png', { columns: 3, rows: 2 });
+  grid.setFrame(1, 1);
+  assert.equal(grid.frame, 4);
+  assert.throws(() => grid.setFrame(3, 0), /frame column/);
+  assert.throws(() => grid.setFrame(-1, 1), /frame column/);
+  assert.throws(() => grid.setFrame(1.5, 0), /frame column/);
+  assert.throws(() => grid.setFrame(0, 2), /frame row/);
+  assert.throws(() => grid.setFrame(0, -1), /frame row/);
+  assert.throws(() => grid.setFrame(0, 0.5), /frame row/);
+  assert.equal(grid.frame, 4);
+
+  const strip = new Sprite('/sprite-frame-strip.png', 3);
+  strip.setFrame(2, 0);
+  assert.equal(strip.frame, 2);
+  assert.throws(() => strip.setFrame(0, 1), /frame row/);
+});
+
+test('Sprite rejects invalid grid dimensions before loading the image', () => {
+  for (const [columns, rows] of [[0, 2], [3, 1.5], [Number.MAX_SAFE_INTEGER, 2]]) {
+    assert.throws(() => new Sprite('/sprite-invalid.png', { columns, rows }), /positive safe integers/);
+  }
+});
+
 test('a failed image load can be retried and the successful image is reused', async (t) => {
   const requests = [];
   stubGlobal(t, 'Image', class {
