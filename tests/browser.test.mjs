@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { Engine, Sprite, VoicePlayer, World } from '../dist/index.js';
 import { loadImage } from '../dist/utils/utils.assets.js';
+import { createGrayscaleImage, generateCanvas } from '../dist/utils/utils.canvas.js';
 
 function stubGlobal(t, name, value) {
   const original = Object.getOwnPropertyDescriptor(globalThis, name);
@@ -286,6 +287,54 @@ test('VoicePlayer does not start a clip that was stopped during loading', async 
   finishLoad({});
   assert.equal(await playing, false);
   assert.equal(player.current, null);
+});
+
+test('createGrayscaleImage darkens luminance and preserves pixel alpha', (t) => {
+  const image = { width: 2, height: 1 };
+  const pixels = { data: new Uint8ClampedArray([255, 0, 0, 0, 0, 255, 0, 128]) };
+  const drawCalls = [];
+  const context = {
+    drawImage: (...args) => drawCalls.push(args),
+    getImageData(...args) {
+      assert.deepEqual(args, [0, 0, 2, 1]);
+      return pixels;
+    },
+    putImageData(...args) { assert.deepEqual(args, [pixels, 0, 0]); },
+  };
+  const canvas = {
+    getContext(type) {
+      assert.equal(type, '2d');
+      return context;
+    },
+  };
+  stubGlobal(t, 'document', { createElement: () => canvas });
+
+  assert.equal(createGrayscaleImage(image), canvas);
+  assert.deepEqual([canvas.width, canvas.height], [2, 1]);
+  assert.deepEqual(drawCalls, [[image, 0, 0]]);
+  assert.deepEqual([...pixels.data], [33, 33, 33, 0, 109, 109, 109, 128]);
+});
+
+test('canvas helpers report a missing 2D context', (t) => {
+  stubGlobal(t, 'document', { createElement: () => ({ getContext: () => null }) });
+  assert.throws(() => createGrayscaleImage({ width: 1, height: 1 }), /Could not create canvas/);
+  assert.throws(() => generateCanvas(1, 1), /Could not create canvas/);
+});
+
+test('generateCanvas defaults to logical size when the device pixel ratio is missing', (t) => {
+  const transforms = [];
+  const classes = [];
+  const context = { setTransform: (...args) => transforms.push(args) };
+  const canvas = { style: {}, classList: { add: name => classes.push(name) }, getContext: () => context };
+  stubGlobal(t, 'document', { createElement: () => canvas });
+  stubGlobal(t, 'window', {});
+
+  assert.equal(generateCanvas(64, 32), canvas);
+  assert.deepEqual([canvas.width, canvas.height], [64, 32]);
+  assert.deepEqual(canvas.style, { width: '64px', height: '32px' });
+  assert.deepEqual(transforms, [[1, 0, 0, 1, 0, 0]]);
+  assert.deepEqual(classes, ['game']);
+  assert.equal(context.imageSmoothingEnabled, false);
 });
 
 test('Engine keeps scene transforms out of the debug overlay and the next frame', (t) => {
