@@ -139,6 +139,36 @@ test('add rechecks liveness after a prototype lookup recycles the slot', () => {
   assert.deepEqual(matching(world), [[fresh, position, position]]);
 });
 
+test('remove rejects a stale handle and preserves the recycled entity’s component', () => {
+  const world = new World();
+  const stale = world.create(new Position());
+  world.destroy(stale);
+  const position = new Position();
+  const fresh = world.create(position);
+
+  assert.equal(fresh.slot, stale.slot);
+  assert.throws(() => world.remove(stale, position), /dead entity/);
+  assert.equal(world.get(fresh, Position), position);
+});
+
+test('remove rechecks liveness after a prototype lookup recycles the slot', () => {
+  const world = new World();
+  const stale = world.create(new Position());
+  const replacement = new Position();
+  let fresh;
+  const component = new Proxy(new Position(), {
+    getPrototypeOf(target) {
+      world.destroy(stale);
+      fresh = world.create(replacement);
+      return Reflect.getPrototypeOf(target);
+    },
+  });
+
+  assert.throws(() => world.remove(stale, component), /dead entity/);
+  assert.equal(fresh?.slot, stale.slot);
+  assert.deepEqual(world.query([Position]), [[fresh, replacement]]);
+});
+
 test('adding to foreign or forged handles throws', () => {
   const world = new World();
   const own = world.create();
@@ -618,6 +648,14 @@ test('iterate yields query rows in order with independent tuples and exclusions'
   assert.deepEqual([...world.iterate([Health])], []);
   world.create(new Health());
   assert.equal(iterator.next().done, true);
+});
+
+test('queries with an empty required list from JavaScript yield no matches', () => {
+  const world = new World();
+  world.create(new Position());
+  assert.deepEqual(world.query([]), []);
+  assert.deepEqual([...world.iterate([])], []);
+  world.each([], () => assert.fail('empty queries must not visit any entities'));
 });
 
 test('iterate resolves pools on first advance and only reads candidates as needed', () => {
