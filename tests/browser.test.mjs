@@ -215,6 +215,79 @@ test('VoicePlayer stays disabled when an earlier enable finishes resuming audio'
   assert.equal(player.ready, false, 'the player should remain muted after resume');
 });
 
+test('VoicePlayer retries a failed load and reuses the decoded buffer for playback', async (t) => {
+  const requests = [];
+  const sources = [];
+  const bytes = new ArrayBuffer(4);
+  const buffer = {};
+  const gain = { gain: { value: 0 }, connect() {} };
+  stubGlobal(t, 'fetch', async (url) => {
+    requests.push(url);
+    if (requests.length === 1) return { ok: false, status: 503 };
+    return { ok: true, arrayBuffer: async () => bytes };
+  });
+  stubGlobal(t, 'AudioContext', class {
+    state = 'suspended';
+    destination = {};
+    createGain() { return gain; }
+    async resume() { this.state = 'running'; }
+    async decodeAudioData(data) {
+      assert.equal(data, bytes);
+      return buffer;
+    }
+    createBufferSource() {
+      const source = {
+        connect(output) { assert.equal(output, gain); },
+        start() { this.started = true; },
+        stop() { this.stopped = true; },
+        disconnect() { this.disconnected = true; },
+      };
+      sources.push(source);
+      return source;
+    }
+  });
+
+  const player = new VoicePlayer({ cue: '/cue' }, 0.25);
+  assert.equal(player.load('cue'), undefined);
+  assert.equal(await player.play('cue'), false);
+  assert.equal(await player.enable(), true);
+  assert.equal(gain.gain.value, 0.25);
+  assert.equal(await player.play('toString'), false);
+  await assert.rejects(player.play('cue'), /HTTP 503/);
+  assert.equal(await player.play('cue'), true);
+  assert.equal(await player.play('cue'), true);
+  assert.deepEqual(requests, ['/cue', '/cue']);
+
+  const [first, second] = sources;
+  assert.equal(first.buffer, buffer);
+  assert.equal(first.started, true);
+  assert.equal(first.stopped, true);
+  first.onended();
+  assert.equal(first.disconnected, true);
+  assert.equal(player.current, second);
+  second.onended();
+  assert.equal(second.disconnected, true);
+  assert.equal(player.current, null);
+});
+
+test('VoicePlayer does not start a clip that was stopped during loading', async () => {
+  let finishLoad;
+  const player = new VoicePlayer({ cue: '/cue' });
+  player.enabled = true;
+  player.output = {};
+  player.context = {
+    state: 'running',
+    createBufferSource() { assert.fail('a cancelled clip must not create a source'); },
+  };
+  player.load = () => new Promise(resolve => { finishLoad = resolve; });
+
+  const playing = player.play('cue');
+  player.stop();
+  finishLoad({});
+  assert.equal(await playing, false);
+  assert.equal(player.current, null);
+});
+
 test('Engine keeps scene transforms out of the debug overlay and the next frame', (t) => {
   const draws = [];
   const savedTransforms = [];
