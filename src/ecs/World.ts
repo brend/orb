@@ -29,6 +29,7 @@ export class World {
   private readonly entities = new EntityManager();
   private readonly pools = new Map<Function, ComponentPool<any>>();
   private isIterating = false;
+  private membershipRevision = 0;
 
   /** Snapshot of live entities, attached components and nonempty component types. */
   get stats(): WorldStats {
@@ -45,6 +46,7 @@ export class World {
     this.throwIfIterating();
 
     const e = this.entities.create();
+    this.membershipRevision++;
 
     for (const c of components) {
       try {
@@ -66,6 +68,7 @@ export class World {
     this.throwIfIterating();
     if (!this.entities.isAlive(e)) return;
     this.entities.destroy(e);
+    this.membershipRevision++;
     for (const pool of this.pools.values()) {
       pool.remove(e);
     }
@@ -93,7 +96,10 @@ export class World {
     if (!this.entities.isAlive(e))
       throw new Error("attempted to add an entity that is not alive");
 
-    this.getOrCreatePool(type).add(e, component);
+    const pool = this.getOrCreatePool(type);
+    const count = pool.entities.length;
+    pool.add(e, component);
+    if (pool.entities.length !== count) this.membershipRevision++;
   }
 
   get<T>(e: Entity, type: ComponentConstructor<T>): T | undefined {
@@ -120,7 +126,11 @@ export class World {
     const type = getComponentType(component);
     if (!this.entities.isAlive(e))
       throw new Error("attempted to modify a dead entity");
-    this.pools.get(type)?.remove(e);
+    const pool = this.pools.get(type);
+    if (!pool) return;
+    const count = pool.entities.length;
+    pool.remove(e);
+    if (pool.entities.length !== count) this.membershipRevision++;
   }
 
   private throwIfIterating(): void {
@@ -138,6 +148,39 @@ export class World {
       matches.push([...row]);
     }, options);
     return matches;
+  }
+
+  /** Yields matches lazily. Entity or component membership changes invalidate the iterator. */
+  iterate<const T extends readonly [Constructor, ...Constructor[]]>(
+    types: T,
+    options?: QueryOptions,
+  ): IterableIterator<[Entity, ...Instances<T>], void, unknown> {
+    return this.iterateMatches(types, options, this.membershipRevision);
+  }
+
+  private *iterateMatches<const T extends readonly [Constructor, ...Constructor[]]>(
+    types: T,
+    options: QueryOptions | undefined,
+    revision: number,
+  ): Generator<[Entity, ...Instances<T>], void, unknown> {
+    const row: object[] = [];
+    let advance: ((row: object[]) => boolean) | undefined;
+
+    while (true) {
+      this.throwIfIterating();
+      if (revision !== this.membershipRevision)
+        throw new Error("World.iterate iterator invalidated by a membership change");
+
+      this.isIterating = true;
+      try {
+        advance ??= this.createMatchCursor(types, options);
+        if (!advance?.(row)) return;
+      } finally {
+        this.isIterating = false;
+      }
+
+      yield [...row] as [Entity, ...Instances<T>];
+    }
   }
 
   /** Runs the callback synchronously for each match. Return World.BREAK to stop. */
@@ -171,33 +214,47 @@ export class World {
     this.isIterating = true;
 
     try {
-      const requiredPools: ComponentPool<object>[] = [];
-      let smallestPool: ComponentPool<object> | undefined;
+      const advance = this.createMatchCursor(types, options);
+      if (!advance) return;
 
-      for (const type of types) {
-        const pool = this.pools.get(type);
-        if (!pool || pool.entities.length === 0) return;
-
-        requiredPools.push(pool);
-        if (
-          !smallestPool ||
-          pool.entities.length <= smallestPool.entities.length
-        ) {
-          smallestPool = pool;
-        }
-      }
-
-      if (!smallestPool) return;
-      const excludedPools: ComponentPool<object>[] = [];
-      for (const type of options?.without ?? []) {
-        const pool = this.pools.get(type);
-        if (pool) excludedPools.push(pool);
-      }
-
-      // Reuse the argument tuple during traversal. query copies it for each match.
       const row: object[] = [];
-      candidates: for (let i = 0; i < smallestPool.entities.length; i++) {
-        const entity = smallestPool.entities[i];
+      while (advance(row)) {
+        if (visit(row as [Entity, ...Instances<T>]) === World.BREAK) break;
+      }
+    } finally {
+      this.isIterating = false;
+    }
+  }
+
+  private createMatchCursor(
+    types: readonly Constructor[],
+    options?: QueryOptions,
+  ): ((row: object[]) => boolean) | undefined {
+    const requiredPools: ComponentPool<object>[] = [];
+    let smallestPool: ComponentPool<object> | undefined;
+    for (const type of types) {
+      const pool = this.pools.get(type);
+      if (!pool || pool.entities.length === 0) return;
+
+      requiredPools.push(pool);
+      if (!smallestPool || pool.entities.length <= smallestPool.entities.length) {
+        smallestPool = pool;
+      }
+    }
+
+    if (!smallestPool) return;
+    const candidatePool = smallestPool;
+    const excludedPools: ComponentPool<object>[] = [];
+    for (const type of options?.without ?? []) {
+      const pool = this.pools.get(type);
+      if (pool) excludedPools.push(pool);
+    }
+
+    let nextIndex = 0;
+    return (row) => {
+      candidates: while (nextIndex < candidatePool.entities.length) {
+        const index = nextIndex++;
+        const entity = candidatePool.entities[index];
         for (const pool of excludedPools) {
           if (pool.has(entity)) continue candidates;
         }
@@ -205,14 +262,13 @@ export class World {
         row[0] = entity;
         for (let j = 0; j < requiredPools.length; j++) {
           const pool = requiredPools[j];
-          const component = pool === smallestPool ? pool.components[i] : pool.get(entity);
+          const component = pool === candidatePool ? pool.components[index] : pool.get(entity);
           if (component === undefined) continue candidates;
           row[j + 1] = component;
         }
-        if (visit(row as [Entity, ...Instances<T>]) === World.BREAK) break;
+        return true;
       }
-    } finally {
-      this.isIterating = false;
-    }
+      return false;
+    };
   }
 }

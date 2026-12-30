@@ -598,6 +598,129 @@ test('query array reads scale with the smallest required pool', () => {
   assert.ok(reads <= 12, `Expected few array reads with one candidate, got ${reads}`);
 });
 
+test('iterate yields query rows in order with independent tuples and exclusions', () => {
+  const world = new World();
+  const first = world.create(new Position(1));
+  world.create(new Velocity(), new Position(2), new Frozen());
+  world.create(new Velocity(), new Position(3));
+  world.create(new Velocity());
+  world.create(new Position(4), new Sleeping());
+  world.add(first, new Velocity());
+
+  const types = [Velocity, Position, Position];
+  const options = { without: [Frozen, Sleeping] };
+  const iterator = world.iterate(types, options);
+  assert.equal(iterator[Symbol.iterator](), iterator);
+  const rows = [...iterator];
+  assert.deepEqual(rows, world.query(types, options));
+  assert.deepEqual(rows.map(([, , position]) => position.x), [1, 3]);
+  assert.notEqual(rows[0], rows[1]);
+  assert.deepEqual([...world.iterate([Health])], []);
+  world.create(new Health());
+  assert.equal(iterator.next().done, true);
+});
+
+test('iterate resolves pools on first advance and only reads candidates as needed', () => {
+  const world = new World();
+  const ids = Array.from({ length: 10 }, () => world.create(new Position()));
+  const pool = world.pools.get(Position);
+  const reads = [];
+  pool.entities = new Proxy(pool.entities, {
+    get(target, key, receiver) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) reads.push(Number(key));
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  let filterReads = 0;
+  const iterator = world.iterate([Position], {
+    get without() {
+      filterReads++;
+      return [];
+    },
+  });
+  assert.equal(filterReads, 0);
+  assert.deepEqual(reads, []);
+  for (const [id] of iterator) {
+    assert.equal(id, ids[0]);
+    break;
+  }
+  assert.equal(filterReads, 1);
+  assert.deepEqual(reads, [0]);
+  world.destroy(ids[0]);
+  assert.equal(iterator.next().done, true);
+});
+
+test('iterate detects membership changes before the first next and between rows', () => {
+  const changes = [
+    ({ world }) => world.create(),
+    ({ world, first }) => world.destroy(first),
+    ({ world, second }) => world.add(second, new Frozen()),
+    ({ world, second, health }) => world.remove(second, health),
+    ({ world }) => assert.throws(() => world.create(new Position(), Object.create(null))),
+  ];
+  for (const consumeFirst of [false, true]) {
+    for (const change of changes) {
+      const world = new World();
+      const health = new Health();
+      const first = world.create(new Position());
+      const second = world.create(new Position(), health);
+      const iterator = world.iterate([Position]);
+      if (consumeFirst) assert.equal(iterator.next().value[0], first);
+      change({ world, first, second, health });
+      assert.throws(() => iterator.next(), /invalidated by a membership change/);
+      assert.equal(iterator.next().done, true);
+      assert.doesNotThrow(() => world.query([Position]));
+    }
+  }
+});
+
+test('iterate permits field edits, replacements, no-op mutations, and other world changes', () => {
+  const world = new World();
+  const otherWorld = new World();
+  const foreign = otherWorld.create(new Position());
+  const original = new Position();
+  const first = world.create(original);
+  const second = world.create(new Position(), new Health());
+  const iterator = world.iterate([Position]);
+  const firstRow = iterator.next().value;
+
+  original.x = 2;
+  world.add(first, new Position(3));
+  const replacement = new Position(4);
+  world.add(second, replacement);
+  world.remove(first, new Health());
+  world.remove(first, new Frozen());
+  world.destroy(foreign);
+  otherWorld.destroy(foreign);
+  assert.throws(() => world.add(foreign, new Position()), /not alive/);
+
+  assert.deepEqual(iterator.next().value, [second, replacement]);
+  assert.equal(firstRow[1], original);
+  assert.equal(firstRow[1].x, 2);
+  assert.equal(iterator.next().done, true);
+});
+
+test('paused iterators allow other traversals, but cannot advance inside each', () => {
+  const world = new World();
+  const first = world.create(new Position());
+  const second = world.create(new Position());
+  const outer = world.iterate([Position]);
+  const inner = world.iterate([Position]);
+  assert.equal(outer.next().value[0], first);
+  assert.equal(inner.next().value[0], first);
+  assert.equal(world.query([Position]).length, 2);
+
+  world.each([Position], () => {
+    assert.throws(() => inner.next(), /iteration is in progress/);
+    assert.throws(() => world.destroy(second), /iteration is in progress/);
+    return World.BREAK;
+  });
+  assert.equal(inner.next().done, true);
+  assert.equal(outer.next().value[0], second);
+  world.destroy(first);
+  assert.throws(() => outer.next(), /invalidated by a membership change/);
+});
+
 test('world stats count live entities and attached components by nonempty type', () => {
   const world = new World();
   const empty = world.stats;

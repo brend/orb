@@ -143,6 +143,19 @@ for (const [entity, health] of world.query([Health], { without: [Invulnerable] }
 
 The array captures membership at query time and holds references to the original components. You can destroy entities while looping over the returned rows, as above. For a synchronous callback on each match, use `world.each`. Its callback can update component fields and return `World.BREAK` to stop early. Defer changes to entity or component membership until `each` returns.
 
+Use `world.iterate` to consume matches one at a time in a `for...of` loop.
+
+```ts
+for (const [entity, health] of world.iterate([Health], { without: [Invulnerable] })) {
+  if (health.hp > 0) {
+    console.log("First healthy entity", entity);
+    break;
+  }
+}
+```
+
+Each match is a fresh tuple containing the entity and its component references. You can update component fields and replace a component with another instance of the same type. If you create or destroy an entity, or attach or remove a component type in that world after calling `iterate`, the iterator throws the next time it advances. Use `query` when you need to make those changes during the loop.
+
 ## Publishing to npm
 
 The release workflow uses npm trusted publishing for `brend/orb` and workflow filename `publish.yml`. Pushing a new stable tag such as `v0.12.0` triggers the workflow. It checks that the tag matches the version in `package.json`, installs dependencies with `npm ci`, runs `npm test`, and publishes `@waldrumpus/orb` with public access if all checks pass.

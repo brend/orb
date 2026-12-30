@@ -46,6 +46,25 @@ for (const [id, position, velocity] of world.query(movement, options)) {
 // @ts-expect-error A query needs at least one required component.
 world.query([]);
 
+for (const [id, position, velocity] of world.iterate(movement, options)) {
+  world.isAlive(id);
+  position.x += velocity.dx;
+  // @ts-expect-error The first returned component is a Position.
+  position.dx;
+}
+
+const next = world.iterate([Position, Velocity]).next();
+if (!next.done) {
+  const [id, position, velocity] = next.value;
+  world.isAlive(id);
+  position.x += velocity.dx;
+  // @ts-expect-error The tuple order is inferred when using next() too.
+  position.dx;
+}
+
+// @ts-expect-error An iterator needs at least one required component.
+world.iterate([]);
+
 world.each(movement, (id, position, velocity) => {
   world.isAlive(id);
   position.x += velocity.dx;
