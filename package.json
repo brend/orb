@@ -1,6 +1,6 @@
 {
   "name": "@waldrumpus/orb",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Reusable utilities for TypeScript games",
   "repository": {
     "type": "git",
